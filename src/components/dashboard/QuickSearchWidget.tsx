@@ -30,9 +30,6 @@ export default function QuickSearchWidget({ locations }: { locations: any[] }) {
       </div>
 
       <form onSubmit={handleSearch} className="glass-card mb-8 relative overflow-hidden group">
-      {/* Animated background blob */}
-      <div className="absolute -right-20 -top-20 w-64 h-64 bg-gradient-to-br from-[#1A73E8]/20 to-[#00e5a0]/10 rounded-full blur-[60px] group-hover:scale-110 transition-transform duration-700 pointer-events-none"></div>
-      
       <h2 className="text-xl font-bold text-[#202124] font-['Syne'] mb-4 relative z-10">Where to?</h2>
       
       <div className="flex flex-col md:flex-row gap-4 relative z-10">
