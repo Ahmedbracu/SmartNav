@@ -7,18 +7,23 @@ import Incident from "@/models/Incident";
 import Location from "@/models/Location";
 import { calculateAllFares } from "@/lib/fareCalculator";
 
-export async function findRoutes(sourceId: string, destId: string, budget: number) {
-  await connectToDatabase();
+export interface CoordPoint {
+  name: string;
+  lat: number;
+  lng: number;
+  id?: string;
+}
 
-  if (sourceId === destId) {
+export async function findRoutesByCoords(
+  sourceLoc: CoordPoint,
+  destLoc: CoordPoint,
+  budget: number
+) {
+  if (
+    Math.abs(sourceLoc.lat - destLoc.lat) < 0.0001 &&
+    Math.abs(sourceLoc.lng - destLoc.lng) < 0.0001
+  ) {
     return { error: "Source and destination cannot be the same." };
-  }
-
-  const sourceLoc = await Location.findById(sourceId);
-  const destLoc = await Location.findById(destId);
-
-  if (!sourceLoc || !destLoc) {
-    return { error: "Invalid locations." };
   }
 
   // Fetch real distance from OSRM
@@ -26,7 +31,10 @@ export async function findRoutes(sourceId: string, destId: string, budget: numbe
   let durationMin = 0;
 
   try {
-    const res = await fetch(`http://router.project-osrm.org/route/v1/driving/${sourceLoc.longitude},${sourceLoc.latitude};${destLoc.longitude},${destLoc.latitude}?overview=false`, { next: { revalidate: 3600 } });
+    const res = await fetch(
+      `http://router.project-osrm.org/route/v1/driving/${sourceLoc.lng},${sourceLoc.lat};${destLoc.lng},${destLoc.lat}?overview=false`,
+      { next: { revalidate: 3600 } }
+    );
     const data = await res.json();
     if (data.routes && data.routes[0]) {
       distanceKm = data.routes[0].distance / 1000;
@@ -39,27 +47,39 @@ export async function findRoutes(sourceId: string, destId: string, budget: numbe
   // Fallback Haversine if OSRM fails
   if (distanceKm === 0) {
     const R = 6371; // km
-    const dLat = (destLoc.latitude - sourceLoc.latitude) * Math.PI / 180;
-    const dLon = (destLoc.longitude - sourceLoc.longitude) * Math.PI / 180;
-    const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
-              Math.cos(sourceLoc.latitude * Math.PI / 180) * Math.cos(destLoc.latitude * Math.PI / 180) *
-              Math.sin(dLon/2) * Math.sin(dLon/2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    const dLat = ((destLoc.lat - sourceLoc.lat) * Math.PI) / 180;
+    const dLon = ((destLoc.lng - sourceLoc.lng) * Math.PI) / 180;
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos((sourceLoc.lat * Math.PI) / 180) *
+        Math.cos((destLoc.lat * Math.PI) / 180) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     distanceKm = R * c * 1.4; // 1.4 winding factor
     durationMin = distanceKm * 3; // roughly 20km/h
   }
 
-  // Fetch Traffic Data to adjust duration
-  const trafficData = await Traffic.find({ location: { $in: [sourceId, destId] } }).lean();
+  // Optionally fetch Traffic Data if MongoDB is available
   let trafficMultiplier = 1.0;
-  
-  trafficData.forEach((t: any) => {
-    let m = 1.0;
-    if (t.congestion_level === 'Gridlock') m = 2.2;
-    else if (t.congestion_level === 'Heavy') m = 1.6;
-    else if (t.congestion_level === 'Moderate') m = 1.2;
-    if (m > trafficMultiplier) trafficMultiplier = m;
-  });
+  if (sourceLoc.id && destLoc.id) {
+    try {
+      await connectToDatabase();
+      const trafficData = await Traffic.find({
+        location: { $in: [sourceLoc.id, destLoc.id] },
+      }).lean();
+
+      trafficData.forEach((t: any) => {
+        let m = 1.0;
+        if (t.congestion_level === "Gridlock") m = 2.2;
+        else if (t.congestion_level === "Heavy") m = 1.6;
+        else if (t.congestion_level === "Moderate") m = 1.2;
+        if (m > trafficMultiplier) trafficMultiplier = m;
+      });
+    } catch {
+      // Proceed with default multiplier if DB is unavailable
+    }
+  }
 
   // Calculate fares using official BRTA & market rate rules
   const calculatedFares = calculateAllFares(distanceKm, durationMin, trafficMultiplier);
@@ -82,35 +102,31 @@ export async function findRoutes(sourceId: string, destId: string, budget: numbe
       {
         _id: `seg_${index}`,
         transport_type: fare.type,
-        cost: fare.cost
-      }
-    ]
+        cost: fare.cost,
+      },
+    ],
   }));
 
-  // Filter out those over budget if budget is strict (optional, but requested)
-  // Actually, let's keep them but flag them as is_over_budget so user can still see them
   const validRoutes = generatedRoutes;
 
-  // Find Cheapest and Fastest
   validRoutes.sort((a, b) => a.adjusted_time - b.adjusted_time);
   const fastestRoute = validRoutes[0];
-  
+
   const affordableRoutes = [...validRoutes].sort((a, b) => a.min_seg_cost - b.min_seg_cost);
   const cheapestRoute = affordableRoutes[0];
 
-  validRoutes.forEach(r => {
+  validRoutes.forEach((r) => {
     (r as any).is_fastest = r._id === fastestRoute._id;
     (r as any).is_cheapest = r._id === cheapestRoute._id;
   });
 
-  // AI Recommendation Engine
   let aiInsight = "";
   if (fastestRoute._id === cheapestRoute._id) {
     aiInsight = `✨ AI Insight: Taking a ${fastestRoute.transport_type} is a no-brainer. It is both the fastest (${fastestRoute.adjusted_time} mins) and cheapest (৳${fastestRoute.min_seg_cost}) option available.`;
   } else {
     const timeSaved = cheapestRoute.adjusted_time - fastestRoute.adjusted_time;
     const extraCost = fastestRoute.min_seg_cost - cheapestRoute.min_seg_cost;
-    
+
     if (timeSaved > 15 && extraCost < 100) {
       aiInsight = `✨ AI Insight: Taking a ${fastestRoute.transport_type} saves you ${timeSaved} minutes for an extra ৳${extraCost}. Given the current traffic, this is highly recommended for urgent travel.`;
     } else if (timeSaved < 10 && extraCost > 50) {
@@ -121,4 +137,25 @@ export async function findRoutes(sourceId: string, destId: string, budget: numbe
   }
 
   return { routes: validRoutes, ai_insight: aiInsight };
+}
+
+export async function findRoutes(sourceId: string, destId: string, budget: number) {
+  await connectToDatabase();
+
+  if (sourceId === destId) {
+    return { error: "Source and destination cannot be the same." };
+  }
+
+  const sourceLoc = await Location.findById(sourceId);
+  const destLoc = await Location.findById(destId);
+
+  if (!sourceLoc || !destLoc) {
+    return { error: "Invalid locations." };
+  }
+
+  return findRoutesByCoords(
+    { id: sourceId, name: sourceLoc.name, lat: sourceLoc.latitude, lng: sourceLoc.longitude },
+    { id: destId, name: destLoc.name, lat: destLoc.latitude, lng: destLoc.longitude },
+    budget
+  );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback, useEffect } from "react";
-import { Search, MapPin, X, Loader2 } from "lucide-react";
+import { Search, MapPin, X, Loader2, LocateFixed } from "lucide-react";
 
 /* ────────────────────────────────────────────
  * Nominatim free geocoder (no API key needed)
@@ -27,24 +27,51 @@ export interface NominatimResult {
 interface LocationSearchProps {
   /** Called when user selects a result */
   onSelect: (result: NominatimResult) => void;
+  /** Called when user clears the input */
+  onClear?: () => void;
+  /** External label to display (e.g. from GPS auto-detection) */
+  externalValue?: string;
   /** Placeholder text */
   placeholder?: string;
   /** Extra class on wrapper */
   className?: string;
+  /** Pin icon color */
+  pinColor?: "blue" | "green" | "red";
+  /** Show GPS locate button */
+  showGpsButton?: boolean;
+  /** Called when GPS button is clicked */
+  onGpsClick?: () => void;
+  /** Whether GPS lookup is in progress */
+  gpsLoading?: boolean;
+  /** Compact input styling for forms */
+  compact?: boolean;
 }
 
 export default function LocationSearch({
   onSelect,
+  onClear,
+  externalValue,
   placeholder = "Search Dhaka — e.g. Dhanmondi, Gulshan…",
   className = "",
+  pinColor = "blue",
+  showGpsButton = false,
+  onGpsClick,
+  gpsLoading = false,
+  compact = false,
 }: LocationSearchProps) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(externalValue ?? "");
   const [results, setResults] = useState<NominatimResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (externalValue !== undefined) {
+      setQuery(externalValue);
+    }
+  }, [externalValue]);
 
   /* ── Debounced Nominatim search ─────────── */
   const searchNominatim = useCallback(async (q: string) => {
@@ -62,7 +89,7 @@ export default function LocationSearch({
         addressdetails: "1",
         limit: "6",
         viewbox: DHAKA_BBOX,
-        bounded: "1",
+        bounded: "0",
         countrycodes: "bd",
       });
 
@@ -111,6 +138,7 @@ export default function LocationSearch({
     setQuery("");
     setResults([]);
     setOpen(false);
+    onClear?.();
   };
 
   /* ── Keyboard nav ───────────────────────── */
@@ -158,13 +186,21 @@ export default function LocationSearch({
     return meaningful.slice(0, 3).join(", ");
   };
 
+  const iconColorClass =
+    pinColor === "green"
+      ? "text-[#188038]"
+      : pinColor === "red"
+      ? "text-[#D93025]"
+      : "text-[#5F6368] group-focus-within:text-[#1A73E8]";
+
+  const LeftIcon = pinColor === "blue" ? Search : MapPin;
+
   return (
     <div ref={wrapperRef} className={`relative ${className}`}>
       {/* Input */}
       <div className="relative group">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[#5F6368] group-focus-within:text-[#1A73E8] transition-colors" />
+        <LeftIcon className={`absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 transition-colors pointer-events-none ${iconColorClass}`} />
         <input
-          id="location-search"
           type="text"
           value={query}
           onChange={handleChange}
@@ -172,20 +208,41 @@ export default function LocationSearch({
           onFocus={() => results.length > 0 && setOpen(true)}
           placeholder={placeholder}
           autoComplete="off"
-          className="w-full pl-12 pr-12 py-3.5 rounded-2xl bg-white/95 backdrop-blur-md border border-[#DADCE0] shadow-lg text-[#202124] text-[15px] font-medium placeholder:text-[#9AA0A6] focus:outline-none focus:ring-2 focus:ring-[#1A73E8]/40 focus:border-[#1A73E8] transition-all"
+          className={`w-full ${
+            compact
+              ? "pl-11 py-3 rounded-xl bg-white/90 text-sm"
+              : "pl-12 py-3.5 rounded-2xl bg-white/95 backdrop-blur-md shadow-lg text-[15px]"
+          } ${
+            showGpsButton ? "pr-20" : "pr-10"
+          } border border-[#DADCE0] text-[#202124] font-medium placeholder:text-[#9AA0A6] focus:outline-none focus:ring-2 focus:ring-[#1A73E8]/40 focus:border-[#1A73E8] transition-all`}
         />
-        {loading && (
-          <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[#1A73E8] animate-spin" />
-        )}
-        {!loading && query && (
-          <button
-            onClick={handleClear}
-            className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[#9AA0A6] hover:text-[#5F6368] transition-colors"
-            aria-label="Clear search"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        )}
+        <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+          {(loading || gpsLoading) && (
+            <Loader2 className="w-4 h-4 text-[#1A73E8] animate-spin" />
+          )}
+          {!loading && query && (
+            <button
+              type="button"
+              onClick={handleClear}
+              className="w-5 h-5 text-[#9AA0A6] hover:text-[#5F6368] transition-colors flex items-center justify-center"
+              aria-label="Clear search"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+          {showGpsButton && onGpsClick && (
+            <button
+              type="button"
+              onClick={onGpsClick}
+              disabled={gpsLoading}
+              title="Use my current device location"
+              className="p-1.5 rounded-lg bg-[#1A73E8]/10 text-[#1A73E8] hover:bg-[#1A73E8]/20 transition-colors disabled:opacity-50"
+              aria-label="Detect current location"
+            >
+              <LocateFixed className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Dropdown */}

@@ -1,13 +1,15 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
-import { findRoutes } from "@/app/actions/routeAction";
+import { findRoutesByCoords, CoordPoint } from "@/app/actions/routeAction";
 import { createTrip } from "@/app/actions/tripAction";
 import { Search, MapPin, DollarSign, AlertCircle, Clock, CheckCircle2, Navigation } from "lucide-react";
 import FareDisclaimer from "@/components/ui/FareDisclaimer";
+import LocationSearch, { NominatimResult } from "@/components/map/LocationSearch";
+import { detectCurrentLocation } from "@/lib/geolocation";
 
 const DhakaMap = dynamic(() => import("@/components/map/DhakaMap"), { ssr: false });
 
@@ -18,8 +20,12 @@ export default function RouteFinderClient({ locations }: { locations: any[] }) {
   const [aiInsight, setAiInsight] = useState("");
   const [searched, setSearched] = useState(false);
   const [routeGeometry, setRouteGeometry] = useState<any>(null);
-  const [selectedSource, setSelectedSource] = useState("");
-  const [selectedDest, setSelectedDest] = useState("");
+  const [sourcePoint, setSourcePoint] = useState<CoordPoint | null>(null);
+  const [sourceLabel, setSourceLabel] = useState("");
+  const [destPoint, setDestPoint] = useState<CoordPoint | null>(null);
+  const [destLabel, setDestLabel] = useState("");
+  const [budgetInput, setBudgetInput] = useState("");
+  const [gpsLoading, setGpsLoading] = useState(false);
   const [bookingConfirmed, setBookingConfirmed] = useState<string | null>(null);
   const [bookingLoading, setBookingLoading] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
@@ -27,36 +33,15 @@ export default function RouteFinderClient({ locations }: { locations: any[] }) {
   const [mounted, setMounted] = useState(false);
 
   const searchParams = useSearchParams();
-  const formRef = useRef<HTMLFormElement>(null);
 
-  useEffect(() => {
-    setMounted(true);
-    const s = searchParams.get("source");
-    const d = searchParams.get("destination");
-    if (s && d && !searched) {
-      const formData = new FormData();
-      formData.append("source", s);
-      formData.append("destination", d);
-      formData.append("budget", "");
-      handleSearch(formData);
-    }
-  }, [searchParams, searched]);
-
-  async function handleSearch(formData: FormData) {
+  const runRouteSearch = useCallback(async (src: CoordPoint, dst: CoordPoint, maxBudget: number) => {
     setLoading(true);
     setError("");
     setSearched(true);
     setRouteGeometry(null);
-    
-    const source = formData.get("source") as string;
-    const dest = formData.get("destination") as string;
-    const budget = Number(formData.get("budget")) || 99999;
 
-    setSelectedSource(source);
-    setSelectedDest(dest);
+    const result = await findRoutesByCoords(src, dst, maxBudget);
 
-    const result = await findRoutes(source, dest, budget);
-    
     if (result.error) {
       setError(result.error);
       setRoutes([]);
@@ -64,89 +49,174 @@ export default function RouteFinderClient({ locations }: { locations: any[] }) {
     } else {
       setRoutes(result.routes || []);
       setAiInsight(result.ai_insight || "");
-      
-      // Fetch real road geometry from OSRM
-      const srcLoc = locations.find(l => l._id === source);
-      const dstLoc = locations.find(l => l._id === dest);
-      
-      if (srcLoc && dstLoc) {
-        try {
-          const res = await fetch(
-            `/api/route-directions?srcLat=${srcLoc.latitude}&srcLng=${srcLoc.longitude}&dstLat=${dstLoc.latitude}&dstLng=${dstLoc.longitude}`
-          );
-          const geo = await res.json();
-          if (geo.coordinates) {
-            setRouteGeometry({
-              coordinates: geo.coordinates,
-              source: srcLoc,
-              destination: dstLoc,
-              distance: geo.distance,
-              duration: geo.duration,
-            });
-          }
-        } catch {
-          // Silently fail - map will still show without route line
+
+      try {
+        const res = await fetch(
+          `/api/route-directions?srcLat=${src.lat}&srcLng=${src.lng}&dstLat=${dst.lat}&dstLng=${dst.lng}`
+        );
+        const geo = await res.json();
+        if (geo.coordinates) {
+          setRouteGeometry({
+            coordinates: geo.coordinates,
+            source: { _id: src.id || "src", name: src.name, latitude: src.lat, longitude: src.lng, area_zone: "Origin" },
+            destination: { _id: dst.id || "dst", name: dst.name, latitude: dst.lat, longitude: dst.lng, area_zone: "Destination" },
+            distance: geo.distance,
+            duration: geo.duration,
+          });
         }
+      } catch {
+        // Silently fail - map will still show without route line
       }
     }
     setLoading(false);
+  }, []);
+
+  const handleDetectGps = useCallback(async () => {
+    setGpsLoading(true);
+    try {
+      const detected = await detectCurrentLocation();
+      setSourcePoint({ name: detected.name, lat: detected.lat, lng: detected.lon });
+      setSourceLabel(detected.name);
+    } catch {
+      // User can type manually if permission is denied
+    } finally {
+      setGpsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    setMounted(true);
+
+    const srcName = searchParams.get("srcName");
+    const srcLat = Number(searchParams.get("srcLat"));
+    const srcLng = Number(searchParams.get("srcLng"));
+    const dstName = searchParams.get("dstName");
+    const dstLat = Number(searchParams.get("dstLat"));
+    const dstLng = Number(searchParams.get("dstLng"));
+
+    if (srcName && !isNaN(srcLat) && !isNaN(srcLng) && dstName && !isNaN(dstLat) && !isNaN(dstLng) && !searched) {
+      const src: CoordPoint = { name: srcName, lat: srcLat, lng: srcLng };
+      const dst: CoordPoint = { name: dstName, lat: dstLat, lng: dstLng };
+      setSourcePoint(src);
+      setSourceLabel(srcName);
+      setDestPoint(dst);
+      setDestLabel(dstName);
+      runRouteSearch(src, dst, 99999);
+      return;
+    }
+
+    const s = searchParams.get("source");
+    const d = searchParams.get("destination");
+    if (s && d && !searched) {
+      const srcLoc = locations.find(l => l._id === s);
+      const dstLoc = locations.find(l => l._id === d);
+      if (srcLoc && dstLoc) {
+        const src: CoordPoint = { id: srcLoc._id, name: srcLoc.name, lat: srcLoc.latitude, lng: srcLoc.longitude };
+        const dst: CoordPoint = { id: dstLoc._id, name: dstLoc.name, lat: dstLoc.latitude, lng: dstLoc.longitude };
+        setSourcePoint(src);
+        setSourceLabel(srcLoc.name);
+        setDestPoint(dst);
+        setDestLabel(dstLoc.name);
+        runRouteSearch(src, dst, 99999);
+        return;
+      }
+    }
+
+    if (!searched && !sourcePoint) {
+      handleDetectGps();
+    }
+  }, [searchParams, searched, locations, runRouteSearch, handleDetectGps, sourcePoint]);
+
+  async function handleFormSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!sourcePoint || !destPoint) {
+      setError("Please select both an origin and a destination from the suggestions.");
+      return;
+    }
+    const budget = Number(budgetInput) || 99999;
+    await runRouteSearch(sourcePoint, destPoint, budget);
   }
 
   const handleSelectRoute = async (r: any) => {
     setBookingLoading(r._id);
     setError("");
-    const result = await createTrip(selectedSource, selectedDest, r.min_seg_cost, r.adjusted_time);
-    setBookingLoading(null);
-    if (result.error) {
-      setError(result.error);
-    } else {
-      setBookingConfirmed(r._id);
-      setBookedRoute(r);
-      setShowModal(true);
-      setTimeout(() => setBookingConfirmed(null), 3000);
+    if (sourcePoint?.id && destPoint?.id) {
+      const result = await createTrip(sourcePoint.id, destPoint.id, r.min_seg_cost, r.adjusted_time);
+      if (result.error) {
+        setError(result.error);
+        setBookingLoading(null);
+        return;
+      }
     }
+    setBookingLoading(null);
+    setBookingConfirmed(r._id);
+    setBookedRoute(r);
+    setShowModal(true);
+    setTimeout(() => setBookingConfirmed(null), 3000);
   };
 
   return (
     <>
       {/* Search Form */}
-      <form ref={formRef} action={handleSearch} className="glass-card mb-6">
+      <form onSubmit={handleFormSubmit} className="glass-card mb-6 relative !overflow-visible z-20">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
           <div className="space-y-1">
             <label className="text-xs font-semibold text-[#5F6368] uppercase tracking-wider ml-1">From</label>
-            <div className="relative">
-              <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#188038] pointer-events-none" />
-              <select name="source" required defaultValue={searchParams.get("source") || ""} className="w-full bg-white/80 border border-[#DADCE0] rounded-lg py-3 pl-11 pr-8 text-[#202124] appearance-none focus:outline-none focus:border-[#1A73E8]">
-                <option value="">Select Origin...</option>
-                {locations.map(l => (
-                  <option key={l._id} value={l._id}>{l.name}</option>
-                ))}
-              </select>
-            </div>
+            <LocationSearch
+              compact
+              pinColor="green"
+              showGpsButton
+              gpsLoading={gpsLoading}
+              onGpsClick={handleDetectGps}
+              externalValue={sourceLabel}
+              onSelect={(res: NominatimResult) => {
+                const name = res.display_name.split(",")[0];
+                setSourcePoint({ name, lat: res.lat, lng: res.lon });
+                setSourceLabel(name);
+              }}
+              onClear={() => {
+                setSourcePoint(null);
+                setSourceLabel("");
+              }}
+              placeholder={gpsLoading ? "Detecting location..." : "Current location or type..."}
+            />
           </div>
 
           <div className="space-y-1">
             <label className="text-xs font-semibold text-[#5F6368] uppercase tracking-wider ml-1">To</label>
-            <div className="relative">
-              <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#D93025] pointer-events-none" />
-              <select name="destination" required defaultValue={searchParams.get("destination") || ""} className="w-full bg-white/80 border border-[#DADCE0] rounded-lg py-3 pl-11 pr-8 text-[#202124] appearance-none focus:outline-none focus:border-[#D93025]">
-                <option value="">Select Destination...</option>
-                {locations.map(l => (
-                  <option key={l._id} value={l._id}>{l.name}</option>
-                ))}
-              </select>
-            </div>
+            <LocationSearch
+              compact
+              pinColor="red"
+              externalValue={destLabel}
+              onSelect={(res: NominatimResult) => {
+                const name = res.display_name.split(",")[0];
+                setDestPoint({ name, lat: res.lat, lng: res.lon });
+                setDestLabel(name);
+              }}
+              onClear={() => {
+                setDestPoint(null);
+                setDestLabel("");
+              }}
+              placeholder="Where to? Type destination..."
+            />
           </div>
 
           <div className="space-y-1">
             <label className="text-xs font-semibold text-[#5F6368] uppercase tracking-wider ml-1">Max Budget (৳)</label>
             <div className="relative">
               <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#F4B400] pointer-events-none" />
-              <input type="number" name="budget" placeholder="Any" className="w-full bg-white/80 border border-[#DADCE0] rounded-lg py-3 pl-11 pr-4 text-[#202124] focus:outline-none focus:border-[#F4B400]" />
+              <input
+                type="number"
+                name="budget"
+                value={budgetInput}
+                onChange={(e) => setBudgetInput(e.target.value)}
+                placeholder="Any"
+                className="w-full bg-white/90 border border-[#DADCE0] rounded-xl py-3 pl-11 pr-4 text-sm text-[#202124] focus:outline-none focus:border-[#F4B400]"
+              />
             </div>
           </div>
 
-          <button type="submit" disabled={loading} className="bg-[#1A73E8] text-white font-bold py-3 px-4 rounded-lg flex items-center justify-center gap-2 hover:bg-[#1557B0] transition-colors disabled:opacity-50 h-[50px]">
+          <button type="submit" disabled={loading || !sourcePoint || !destPoint} className="bg-[#1A73E8] text-white font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 hover:bg-[#1557B0] transition-colors disabled:opacity-50 h-[46px]">
             {loading ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <><Search className="w-5 h-5" /> Search Routes</>}
           </button>
         </div>
