@@ -184,7 +184,7 @@ export default function DhakaMap({
       });
   }, [mapReady, incidents, showIncidents]);
 
-  // Draw route line with traffic colors (green / yellow / red)
+  // Draw route line using real OSRM geometry (no simulated traffic)
   useEffect(() => {
     if (!mapRef.current || !mapReady || !routeLayerRef.current) return;
     routeLayerRef.current.clearLayers();
@@ -195,63 +195,29 @@ export default function DhakaMap({
       (coord) => [coord[1], coord[0]] as [number, number]
     );
 
-    // Split route into colored segments based on traffic simulation
-    // We divide the route into chunks and assign colors based on
-    // distance density (more coordinates in short distance = slower = red)
-    const totalPoints = allLatLngs.length;
-    const chunkSize = Math.max(3, Math.floor(totalPoints / 12));
-
-    // NOTE: Traffic colours below are SIMULATED using a coordinate-based seed.
-    // This is NOT live traffic data. Sprint 7 will replace this with
-    // incident-density heuristics from the SmartNav incident collection.
-
-    for (let i = 0; i < totalPoints - 1; i += chunkSize) {
-      const end = Math.min(i + chunkSize + 1, totalPoints);
-      const segment = allLatLngs.slice(i, end);
-
-      if (segment.length < 2) continue;
-
-      // Simulate traffic: use coordinate density + pseudo-random based on position
-      // In a real app, this would come from live traffic data
-      const segIndex = Math.floor(i / chunkSize);
-      const lat = segment[0][0];
-      const lng = segment[0][1];
-      const seed = (lat * 1000 + lng * 1000 + segIndex) % 10;
-
-      let color: string;
-      let label: string;
-      if (seed < 5) {
-        color = "#188038"; // Green - clear
-        label = "Clear traffic";
-      } else if (seed < 8) {
-        color = "#F4B400"; // Yellow - moderate
-        label = "Moderate traffic";
-      } else {
-        color = "#D93025"; // Red - heavy
-        label = "Heavy traffic";
-      }
-
-      // Shadow
-      L.polyline(segment, {
-        color,
+    if (allLatLngs.length >= 2) {
+      // Subtle outer glow
+      L.polyline(allLatLngs, {
+        color: "#1A73E8",
         weight: 10,
-        opacity: 0.25,
+        opacity: 0.2,
         lineCap: "round",
         lineJoin: "round",
       }).addTo(routeLayerRef.current);
 
-      // Main line
-      const line = L.polyline(segment, {
-        color,
-        weight: 6,
-        opacity: 1,
+      // Main route line
+      const line = L.polyline(allLatLngs, {
+        color: "#1A73E8",
+        weight: 5,
+        opacity: 0.9,
         lineCap: "round",
         lineJoin: "round",
       }).addTo(routeLayerRef.current);
 
       line.bindPopup(
         `<div style="font-family:Inter,sans-serif;text-align:center">
-          <div style="font-size:11px;font-weight:700;color:${color};text-transform:uppercase">${label}</div>
+          <div style="font-size:12px;font-weight:700;color:#1A73E8">${routeGeometry.distance} km · ${routeGeometry.duration} min</div>
+          <div style="font-size:10px;color:#5F6368">via OSRM road network</div>
         </div>`,
         { className: "glass-popup" }
       );

@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import { findRoutesByCoords, CoordPoint } from "@/app/actions/routeAction";
 import { createTrip } from "@/app/actions/tripAction";
-import { Search, MapPin, DollarSign, AlertCircle, Clock, CheckCircle2, Navigation } from "lucide-react";
+import { Search, MapPin, AlertCircle, Clock, CheckCircle2, Navigation } from "lucide-react";
 import FareDisclaimer from "@/components/ui/FareDisclaimer";
 import LocationSearch, { NominatimResult } from "@/components/map/LocationSearch";
 import { detectCurrentLocation } from "@/lib/geolocation";
@@ -204,7 +204,7 @@ export default function RouteFinderClient({ locations }: { locations: any[] }) {
           <div className="space-y-1">
             <label className="text-xs font-semibold text-[#5F6368] uppercase tracking-wider ml-1">Max Budget (৳)</label>
             <div className="relative">
-              <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#F4B400] pointer-events-none" />
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-base font-bold text-[#F4B400] pointer-events-none select-none">৳</span>
               <input
                 type="number"
                 name="budget"

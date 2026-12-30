@@ -6,7 +6,7 @@ import Trip from "@/models/Trip";
 import RouteModel from "@/models/Route";
 import Location from "@/models/Location";
 import mongoose from "mongoose";
-import { Clock, DollarSign, Route, TrendingUp, ArrowRight } from "lucide-react";
+import { Clock, Route, TrendingUp, ArrowRight } from "lucide-react";
 import Link from "next/link";
 
 export default async function TripHistoryPage() {
@@ -65,7 +65,7 @@ export default async function TripHistoryPage() {
           </div>
         </div>
         <div className="glass-card flex items-center gap-4 hover:-translate-y-1 transition-transform">
-          <div className="w-12 h-12 rounded-xl bg-[#1A73E8]/10 text-[#1A73E8] flex items-center justify-center"><DollarSign className="w-6 h-6" /></div>
+          <div className="w-12 h-12 rounded-xl bg-[#1A73E8]/10 text-[#1A73E8] flex items-center justify-center text-2xl font-bold">৳</div>
           <div>
             <div className="text-2xl font-bold text-[#202124]">৳{Math.round(stats.totalCost || 0).toLocaleString()}</div>
             <div className="text-xs text-[#5F6368] uppercase tracking-wider font-semibold">Total Spent</div>

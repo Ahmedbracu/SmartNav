@@ -28,17 +28,24 @@ export function detectCurrentLocation(): Promise<DetectedLocation> {
           if (res.ok) {
             const data = await res.json();
             const addr = data.address || {};
+            const specific =
+              addr.road ||
+              addr.neighbourhood ||
+              addr.quarter ||
+              addr.residential ||
+              addr.amenity;
             const area =
               addr.suburb ||
-              addr.neighbourhood ||
-              addr.road ||
               addr.city_district ||
               addr.town ||
               addr.city;
-            if (area) {
-              name = area;
+            const parts = [specific, area].filter(
+              (v, idx, arr): v is string => Boolean(v) && arr.indexOf(v) === idx
+            );
+            if (parts.length > 0) {
+              name = parts.join(", ");
             } else if (data.display_name) {
-              name = data.display_name.split(",")[0];
+              name = data.display_name.split(",").slice(0, 2).join(", ").trim();
             }
           }
         } catch {
