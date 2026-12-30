@@ -1,3 +1,4 @@
+export const dynamic = 'force-dynamic';
 import Link from "next/link";
 import { Users, Route, AlertTriangle, Clock, Map, Flag, Activity, Navigation } from "lucide-react";
 import connectToDatabase from "@/lib/db";
@@ -48,8 +49,8 @@ export default async function Dashboard() {
           <h1 className="text-3xl font-bold text-[#202124] mb-1 font-['Syne']">{greeting}, {userName}!</h1>
           <p className="text-[#5F6368] font-medium">Ready to navigate Dhaka today?</p>
         </div>
-        <div className="hidden md:flex items-center gap-2 bg-[#1A73E8]/10 text-[#1A73E8] px-4 py-2 rounded-full font-bold text-sm">
-          <Navigation className="w-4 h-4" /> Live Network Active
+        <div className="hidden md:flex items-center gap-2 bg-[#5F6368]/10 text-[#5F6368] px-4 py-2 rounded-full text-sm">
+          <Navigation className="w-4 h-4" /> Demo Mode
         </div>
       </div>
 

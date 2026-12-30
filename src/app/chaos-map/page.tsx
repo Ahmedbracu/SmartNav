@@ -1,3 +1,4 @@
+export const dynamic = 'force-dynamic';
 import connectToDatabase from "@/lib/db";
 import Location from "@/models/Location";
 import Incident from "@/models/Incident";

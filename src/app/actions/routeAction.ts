@@ -5,7 +5,7 @@ import RouteModel from "@/models/Route";
 import Traffic from "@/models/Traffic";
 import Incident from "@/models/Incident";
 import Location from "@/models/Location";
-import TransportMode from "@/models/TransportMode";
+import { calculateAllFares } from "@/lib/fareCalculator";
 
 export async function findRoutes(sourceId: string, destId: string, budget: number) {
   await connectToDatabase();
@@ -61,38 +61,31 @@ export async function findRoutes(sourceId: string, destId: string, budget: numbe
     if (m > trafficMultiplier) trafficMultiplier = m;
   });
 
-  // Dynamic Transport Options
-  const baseOptions = [
-    { type: "Bike", baseFare: 40, perKm: 12, timeMult: 0.8 },
-    { type: "CNG Auto", baseFare: 50, perKm: 15, timeMult: 1.0 },
-    { type: "Car (Uber X)", baseFare: 80, perKm: 25, timeMult: 1.2 },
-    { type: "Local Bus", baseFare: 10, perKm: 2.5, timeMult: 1.6 },
-    { type: "Metro Rail", baseFare: 20, perKm: 5, timeMult: 0.5 }, // Faster and avoids traffic
-  ];
+  // Calculate fares using official BRTA & market rate rules
+  const calculatedFares = calculateAllFares(distanceKm, durationMin, trafficMultiplier);
 
-  const generatedRoutes = baseOptions.map((opt, index) => {
-    const cost = Math.round(opt.baseFare + (distanceKm * opt.perKm));
-    const time = Math.round(durationMin * opt.timeMult * trafficMultiplier);
-    
-    return {
-      _id: `dynamic_${index}`,
-      source_name: sourceLoc.name,
-      dest_name: destLoc.name,
-      total_distance: Math.round(distanceKm * 10) / 10,
-      adjusted_time: time,
-      min_seg_cost: cost,
-      max_seg_cost: cost,
-      is_over_budget: cost > budget,
-      transport_type: opt.type,
-      segments: [
-        {
-          _id: `seg_${index}`,
-          transport_type: opt.type,
-          cost: cost
-        }
-      ]
-    };
-  });
+  const generatedRoutes = calculatedFares.map((fare, index) => ({
+    _id: `dynamic_${fare.id}`,
+    rule_id: fare.id,
+    category: fare.category,
+    rate_summary: fare.rateSummary,
+    notes: fare.notes,
+    source_name: sourceLoc.name,
+    dest_name: destLoc.name,
+    total_distance: Math.round(distanceKm * 10) / 10,
+    adjusted_time: fare.estimatedTimeMin,
+    min_seg_cost: fare.cost,
+    max_seg_cost: fare.cost,
+    is_over_budget: fare.cost > budget,
+    transport_type: fare.type,
+    segments: [
+      {
+        _id: `seg_${index}`,
+        transport_type: fare.type,
+        cost: fare.cost
+      }
+    ]
+  }));
 
   // Filter out those over budget if budget is strict (optional, but requested)
   // Actually, let's keep them but flag them as is_over_budget so user can still see them

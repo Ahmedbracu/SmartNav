@@ -202,6 +202,10 @@ export default function DhakaMap({
     const totalPoints = allLatLngs.length;
     const chunkSize = Math.max(3, Math.floor(totalPoints / 12));
 
+    // NOTE: Traffic colours below are SIMULATED using a coordinate-based seed.
+    // This is NOT live traffic data. Sprint 7 will replace this with
+    // incident-density heuristics from the SmartNav incident collection.
+
     for (let i = 0; i < totalPoints - 1; i += chunkSize) {
       const end = Math.min(i + chunkSize + 1, totalPoints);
       const segment = allLatLngs.slice(i, end);

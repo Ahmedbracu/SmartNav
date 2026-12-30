@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Compass, Search, Map, Flag, Menu, X, History, Star, Activity, SlidersHorizontal, ShieldAlert, LogIn, LogOut } from "lucide-react";
+import { Compass, Search, Map, Flag, Menu, X, History, Star, Activity, SlidersHorizontal, ShieldAlert, LogIn, LogOut, Globe, AlertTriangle } from "lucide-react";
 import { useState } from "react";
 import { useSession, signOut } from "next-auth/react";
 
@@ -17,12 +17,13 @@ export default function MobileNavbar() {
   const primaryTabs = [
     { name: "Home", href: "/", icon: Compass },
     { name: "Routes", href: "/route-finder", icon: Search },
-    { name: "Map", href: "/chaos-map", icon: Map },
+    { name: "Map", href: "/map", icon: Globe },
     { name: "Report", href: "/report", icon: Flag },
   ];
 
   // Secondary links for the expanded menu
   const secondaryLinks = [
+    { name: "Chaos Map", href: "/chaos-map", icon: AlertTriangle },
     { name: "Traffic Data", href: "/traffic", icon: Activity },
     ...(isLoggedIn ? [
       { name: "Trip History", href: "/trip-history", icon: History },

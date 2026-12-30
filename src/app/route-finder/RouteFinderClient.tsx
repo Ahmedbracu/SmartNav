@@ -6,7 +6,8 @@ import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import { findRoutes } from "@/app/actions/routeAction";
 import { createTrip } from "@/app/actions/tripAction";
-import { Search, MapPin, DollarSign, ArrowRight, AlertCircle, Clock, CheckCircle2, Navigation } from "lucide-react";
+import { Search, MapPin, DollarSign, AlertCircle, Clock, CheckCircle2, Navigation } from "lucide-react";
+import FareDisclaimer from "@/components/ui/FareDisclaimer";
 
 const DhakaMap = dynamic(() => import("@/components/map/DhakaMap"), { ssr: false });
 
@@ -212,16 +213,28 @@ export default function RouteFinderClient({ locations }: { locations: any[] }) {
               <div key={r._id} className={`glass-card hover:border-[#1A73E8]/40 transition-all ${r.is_fastest ? 'border-[#1A73E8]/30 shadow-[0_0_15px_rgba(26,115,232,0.1)]' : ''}`}>
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
-                    <div className="flex items-center gap-3 text-lg font-bold text-[#202124] mb-1">
+                    <div className="flex flex-wrap items-center gap-2 text-lg font-bold text-[#202124] mb-1">
                       <span>{r.transport_type}</span>
                       {r.is_fastest && <span className="text-[10px] bg-[#1A73E8] text-white px-2 py-0.5 rounded-full uppercase tracking-wider">Fastest</span>}
                       {r.is_cheapest && <span className="text-[10px] bg-[#188038] text-white px-2 py-0.5 rounded-full uppercase tracking-wider">Cheapest</span>}
+                      {r.category === "brta_regulated" && (
+                        <span className="text-[10px] bg-[#188038]/10 text-[#188038] border border-[#188038]/20 px-2 py-0.5 rounded-full uppercase tracking-wider">BRTA Rate</span>
+                      )}
+                      {r.category === "market_estimate" && (
+                        <span className="text-[10px] bg-[#F4B400]/15 text-[#B06000] border border-[#F4B400]/30 px-2 py-0.5 rounded-full uppercase tracking-wider">Market / App</span>
+                      )}
                     </div>
                     
                     <div className="flex flex-wrap items-center gap-4 text-sm text-[#5F6368]">
                       <span className="flex items-center gap-1.5"><MapPin className="w-4 h-4 text-[#188038]"/> {r.total_distance} km</span>
                       <span className="flex items-center gap-1.5 font-bold"><Clock className="w-4 h-4 text-[#F4B400]"/> {r.adjusted_time} min</span>
+                      {r.rate_summary && (
+                        <span className="text-xs font-medium text-[#5F6368] bg-[#F1F3F4] px-2 py-0.5 rounded">{r.rate_summary}</span>
+                      )}
                     </div>
+                    {r.notes && (
+                      <p className="text-xs text-[#5F6368] mt-1.5">{r.notes}</p>
+                    )}
                   </div>
 
                   <div className="text-right flex items-center gap-4">
@@ -230,9 +243,14 @@ export default function RouteFinderClient({ locations }: { locations: any[] }) {
                         <AlertCircle className="w-3 h-3" /> Over Budget
                       </div>
                     )}
-                    <span className="font-bold text-2xl text-[#202124]">
-                      ৳{r.min_seg_cost}
-                    </span>
+                    <div className="text-right">
+                      <span className="font-bold text-2xl text-[#202124]">
+                        ৳{r.min_seg_cost}
+                      </span>
+                      <div className="mt-0.5">
+                        <FareDisclaimer compact />
+                      </div>
+                    </div>
                     <button 
                       onClick={() => handleSelectRoute(r)}
                       disabled={bookingLoading === r._id}
@@ -250,6 +268,10 @@ export default function RouteFinderClient({ locations }: { locations: any[] }) {
                 </div>
               </div>
             ))
+          )}
+
+          {routes.length > 0 && (
+            <FareDisclaimer className="mt-2" />
           )}
         </div>
       )}
@@ -271,22 +293,22 @@ export default function RouteFinderClient({ locations }: { locations: any[] }) {
             </div>
             
             <div className="p-6 bg-[#F8F9FA]">
-              {bookedRoute.transport_type === "Car (Uber X)" && (
+              {bookedRoute.rule_id === "ride_car" && (
                 <a href={`https://m.uber.com/ul/?action=setPickup&pickup=my_location`} target="_blank" rel="noopener noreferrer" className="w-full flex items-center justify-center gap-2 bg-black text-white py-3 px-4 rounded-xl font-bold hover:bg-gray-800 transition-colors shadow-lg">
                   Open Uber
                 </a>
               )}
-              {bookedRoute.transport_type === "Bike" && (
+              {bookedRoute.rule_id === "ride_bike" && (
                 <a href="https://pathao.com/bd/" target="_blank" rel="noopener noreferrer" className="w-full flex items-center justify-center gap-2 bg-[#E11A22] text-white py-3 px-4 rounded-xl font-bold hover:bg-[#C1161D] transition-colors shadow-lg">
                   Open Pathao
                 </a>
               )}
-              {bookedRoute.transport_type === "Metro Rail" && (
+              {bookedRoute.rule_id === "metro_rail" && (
                 <a href="https://dmtcl.gov.bd/" target="_blank" rel="noopener noreferrer" className="w-full flex items-center justify-center gap-2 bg-[#188038] text-white py-3 px-4 rounded-xl font-bold hover:bg-[#13652C] transition-colors shadow-lg">
                   Open DMTCL Web App
                 </a>
               )}
-              {["CNG Auto", "Local Bus"].includes(bookedRoute.transport_type) && (
+              {!["ride_car", "ride_bike", "metro_rail"].includes(bookedRoute.rule_id) && (
                 <div className="text-center py-4">
                   <div className="w-16 h-16 bg-[#188038]/10 rounded-full flex items-center justify-center mx-auto mb-3">
                     <Navigation className="w-8 h-8 text-[#188038]" />

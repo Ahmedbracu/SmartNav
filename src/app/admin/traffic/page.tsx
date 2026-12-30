@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+export const dynamic = 'force-dynamic';
 import connectToDatabase from "@/lib/db";
 import Traffic from "@/models/Traffic";
 import Location from "@/models/Location";

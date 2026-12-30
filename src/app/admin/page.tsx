@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+export const dynamic = 'force-dynamic';
 import Link from "next/link";
 import { ShieldAlert, Route, Bus, MapPin, Activity, Users, ClipboardList, AlertTriangle, Star, Database, BarChart3, Navigation } from "lucide-react";
 import connectToDatabase from "@/lib/db";

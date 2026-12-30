@@ -1,3 +1,4 @@
+export const dynamic = 'force-dynamic';
 import { Navigation } from "lucide-react";
 import connectToDatabase from "@/lib/db";
 import Location from "@/models/Location";
