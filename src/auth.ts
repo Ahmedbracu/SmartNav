@@ -73,18 +73,24 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       }
       // Handle Google Sign-in: save to DB if doesn't exist
       if (account?.provider === "google" && profile?.email) {
-        await connectToDatabase();
-        let dbUser = await User.findOne({ email: profile.email });
-        if (!dbUser) {
-          dbUser = await User.create({
-            name: profile.name,
-            email: profile.email,
-            password_hash: "google_oauth_no_password",
-            role: "user",
-          });
+        try {
+          await connectToDatabase();
+          let dbUser = await User.findOne({ email: profile.email });
+          if (!dbUser) {
+            dbUser = await User.create({
+              name: profile.name,
+              email: profile.email,
+              password_hash: "google_oauth_no_password",
+              role: "user",
+            });
+          }
+          token.id = dbUser._id.toString();
+          token.role = dbUser.role;
+        } catch (err) {
+          console.error("Google sign-in DB sync error:", err);
+          token.id = token.id || profile.sub || profile.email;
+          token.role = token.role || "user";
         }
-        token.id = dbUser._id.toString();
-        token.role = dbUser.role;
       }
       return token;
     },
@@ -102,5 +108,6 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   session: {
     strategy: "jwt"
   },
+  trustHost: true,
   secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || "default_secret_change_in_production",
 });

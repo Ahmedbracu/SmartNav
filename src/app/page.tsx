@@ -1,3 +1,4 @@
+export const dynamic = 'force-dynamic';
 import Link from "next/link";
 import { Users, Route, AlertTriangle, Clock, Map, Flag, Activity, Navigation } from "lucide-react";
 import connectToDatabase from "@/lib/db";
@@ -10,8 +11,12 @@ import Location from "@/models/Location";
 import QuickSearchWidget from "@/components/dashboard/QuickSearchWidget";
 
 export default async function Dashboard() {
-  const session = await auth();
-  await connectToDatabase();
+  let session = null;
+  try {
+    session = await auth();
+  } catch (err) {
+    console.error("Auth session error:", err);
+  }
 
   const userName = session?.user?.name?.split(" ")[0] || "Traveler";
   const hour = new Date().getHours();
@@ -19,27 +24,46 @@ export default async function Dashboard() {
   if (hour < 12) greeting = "Good Morning";
   else if (hour < 18) greeting = "Good Afternoon";
 
-  // Fetch real stats from MongoDB
-  const totalUsers = await User.countDocuments();
-  const totalRoutes = await RouteModel.countDocuments();
-  const activeIncidents = await Incident.countDocuments({ status: "Active" });
-  const totalTrips = await Trip.countDocuments();
-  
-  const locations = await Location.find().sort({ name: 1 }).lean();
-  const serializedLocations = locations.map(l => ({ 
-    _id: l._id.toString(), 
-    name: l.name,
-    latitude: l.latitude,
-    longitude: l.longitude,
-    area_zone: l.area_zone
-  }));
+  let totalUsers = 0;
+  let totalRoutes = 0;
+  let activeIncidents = 0;
+  let totalTrips = 0;
+  let serializedLocations: { _id: string; name: string; latitude: number; longitude: number; area_zone: string }[] = [];
+  let recentIncidents: any[] = [];
+  let dbError = false;
 
-  // Fetch Recent Incidents
-  const recentIncidents = await Incident.find({ status: "Active" })
-    .sort({ reported_at: -1 })
-    .limit(5)
-    .populate("location", "name")
-    .lean();
+  try {
+    await connectToDatabase();
+
+    // Fetch real stats from MongoDB
+    totalUsers = await User.countDocuments();
+    totalRoutes = await RouteModel.countDocuments();
+    activeIncidents = await Incident.countDocuments({ status: "Active" });
+    totalTrips = await Trip.countDocuments();
+
+    const locations = await Location.find().sort({ name: 1 }).lean();
+    serializedLocations = locations.map((l) => ({
+      _id: l._id.toString(),
+      name: l.name,
+      latitude: l.latitude,
+      longitude: l.longitude,
+      area_zone: l.area_zone,
+    }));
+
+    // Fetch Recent Incidents
+    const incidentsRaw = await Incident.find({ status: "Active" })
+      .sort({ reported_at: -1 })
+      .limit(5)
+      .populate("location", "name")
+      .lean();
+    recentIncidents = incidentsRaw.map((i: any) => ({
+      ...i,
+      _id: i._id.toString(),
+    }));
+  } catch (err) {
+    console.error("Dashboard DB error:", err);
+    dbError = true;
+  }
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
@@ -48,12 +72,18 @@ export default async function Dashboard() {
           <h1 className="text-3xl font-bold text-[#202124] mb-1 font-['Syne']">{greeting}, {userName}!</h1>
           <p className="text-[#5F6368] font-medium">Ready to navigate Dhaka today?</p>
         </div>
-        <div className="hidden md:flex items-center gap-2 bg-[#1A73E8]/10 text-[#1A73E8] px-4 py-2 rounded-full font-bold text-sm">
-          <Navigation className="w-4 h-4" /> Live Network Active
+        <div className="hidden md:flex items-center gap-2 bg-[#5F6368]/10 text-[#5F6368] px-4 py-2 rounded-full text-sm">
+          <Navigation className="w-4 h-4" /> Demo Mode
         </div>
       </div>
 
       <QuickSearchWidget locations={serializedLocations} />
+
+      {dbError && (
+        <div className="p-4 rounded-xl bg-[#F4B400]/10 border border-[#F4B400]/30 text-sm text-[#202124]">
+          <strong>Database unavailable:</strong> Could not connect to MongoDB. Check <code>MONGODB_URI</code> and MongoDB Atlas IP allowlist in Vercel settings.
+        </div>
+      )}
 
       {/* STAT CARDS */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

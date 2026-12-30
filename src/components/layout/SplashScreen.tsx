@@ -69,18 +69,20 @@ export default function SplashScreen() {
             initial={{ y: 20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             transition={{ delay: 0.4, duration: 0.6 }}
-            className="text-[#5F6368] font-medium tracking-wide flex items-center gap-3"
+            className="mt-2 text-[#5F6368] text-lg md:text-xl font-medium tracking-wide flex flex-wrap items-center justify-center gap-3.5 px-4"
           >
-            Powered by
-            <span className="flex items-center gap-2">
+            <span>Powered by</span>
+            <span className="flex items-center gap-3">
               <Image
                 src="/HASHARC Studio.jpg"
                 alt="HASHARC Studio"
-                width={28}
-                height={28}
-                className="rounded-full object-cover border border-[#DADCE0] shadow-sm"
+                width={56}
+                height={56}
+                className="w-12 h-12 md:w-14 md:h-14 shrink-0 rounded-full object-cover border-2 border-[#DADCE0] shadow-md"
               />
-              <span className="text-[#202124] font-bold">HASHARC Studio</span>
+              <span className="text-[#202124] font-bold text-xl md:text-2xl font-['Syne'] tracking-tight">
+                HASHARC Studio
+              </span>
             </span>
           </motion.div>
           

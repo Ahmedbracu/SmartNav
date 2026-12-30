@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { Settings, Save, Clock, DollarSign, AlertTriangle, Star } from "lucide-react";
+import { Settings, Save, Clock, AlertTriangle, Star } from "lucide-react";
 import { updatePreferences, getAccountSummary } from "@/app/actions/preferences";
 
 export default function PreferencesPage() {
@@ -105,7 +105,7 @@ export default function PreferencesPage() {
           </div>
           <div className="bg-white/60 rounded-xl p-4 text-center">
             <div className="text-2xl font-bold text-[#188038] font-['Syne']">৳{summary.totalSpent.toLocaleString()}</div>
-            <div className="text-xs text-[#5F6368] flex items-center justify-center gap-1 mt-1"><DollarSign className="w-3 h-3" /> Total Spent</div>
+            <div className="text-xs text-[#5F6368] flex items-center justify-center gap-1 mt-1"><span className="font-bold">৳</span> Total Spent</div>
           </div>
           <div className="bg-white/60 rounded-xl p-4 text-center">
             <div className="text-2xl font-bold text-[#F4B400] font-['Syne']">{summary.incidents}</div>

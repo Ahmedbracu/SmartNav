@@ -80,7 +80,7 @@ body {
   opacity: 1;
 }
 
-.glass-card > * {
+.glass-card > :not(.absolute) {
   position: relative;
   z-index: 1;
 }

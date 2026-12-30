@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
-import { Compass, Map, Activity, MapPin, Search, Star, History, AlertTriangle, Flag, LogIn, LogOut, ShieldAlert, SlidersHorizontal, Navigation } from "lucide-react";
+import { Compass, Map, Activity, MapPin, Search, Star, History, AlertTriangle, Flag, LogIn, LogOut, ShieldAlert, SlidersHorizontal, Navigation, Globe } from "lucide-react";
 
 export default function Sidebar() {
   const pathname = usePathname();
@@ -14,6 +14,7 @@ export default function Sidebar() {
   const links = [
     { name: "Dashboard", href: "/", icon: Compass },
     { name: "Route Finder", href: "/route-finder", icon: Search },
+    { name: "Map Explorer", href: "/map", icon: Globe },
     { name: "Chaos Map", href: "/chaos-map", icon: AlertTriangle },
     { name: "Traffic", href: "/traffic", icon: Activity },
   ];
