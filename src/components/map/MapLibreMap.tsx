@@ -12,6 +12,27 @@ import "maplibre-gl/dist/maplibre-gl.css";
  * ──────────────────────────────────────────── */
 const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
 
+const OSM_FALLBACK_STYLE = {
+  version: 8 as const,
+  sources: {
+    osm: {
+      type: "raster" as const,
+      tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+      tileSize: 256,
+      attribution: "© OpenStreetMap contributors",
+    },
+  },
+  layers: [
+    {
+      id: "osm-tiles",
+      type: "raster" as const,
+      source: "osm",
+      minzoom: 0,
+      maxzoom: 19,
+    },
+  ],
+};
+
 /** Dhaka city centre — Shahbag */
 const DHAKA_CENTER: [number, number] = [90.3964, 23.7389];
 const DEFAULT_ZOOM = 12.5;
@@ -67,8 +88,26 @@ export default function MapLibreMap({
       zoom: DEFAULT_ZOOM,
       pitch,
       bearing: -12,
-      antialias: true,
-      attributionControl: true,
+    });
+
+    let fallbackApplied = false;
+    const applyFallbackStyle = () => {
+      if (fallbackApplied || !mapRef.current) return;
+      fallbackApplied = true;
+      map.setStyle(OSM_FALLBACK_STYLE);
+      setMapLoaded(true);
+    };
+
+    const styleTimeout = setTimeout(() => {
+      if (!map.isStyleLoaded()) {
+        applyFallbackStyle();
+      }
+    }, 4500);
+
+    map.on("error", () => {
+      if (!map.isStyleLoaded()) {
+        applyFallbackStyle();
+      }
     });
 
     // Navigation controls (zoom, compass)
@@ -85,6 +124,7 @@ export default function MapLibreMap({
     map.addControl(new ScaleControl({ maxWidth: 120 }), "bottom-left");
 
     map.on("load", () => {
+      clearTimeout(styleTimeout);
       /* Optional 3D building layer */
       if (buildings3D) {
         const layers = map.getStyle().layers;
@@ -130,6 +170,7 @@ export default function MapLibreMap({
     mapRef.current = map;
 
     return () => {
+      clearTimeout(styleTimeout);
       map.remove();
       mapRef.current = null;
       markersRef.current.clear();

@@ -68,10 +68,9 @@ export default function DhakaMap({
       attributionControl: false,
     });
 
-    // Use a clean, Google-Maps-like tile layer
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+    // Use OpenStreetMap public tile layer (free, no API key required)
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
-      subdomains: "abcd",
     }).addTo(map);
 
     // Add zoom control to top-right (Google Maps style)
