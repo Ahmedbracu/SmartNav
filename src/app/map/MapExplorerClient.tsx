@@ -8,8 +8,8 @@ import FareDisclaimer from "@/components/ui/FareDisclaimer";
 import { calculateAllFares } from "@/lib/fareCalculator";
 import { MapPin, Navigation2, Info, Route, Clock, Ruler, ArrowDown, X, Loader2 } from "lucide-react";
 
-/* Dynamic import — MapLibre can't SSR */
-const MapLibreMap = dynamic(() => import("@/components/map/MapLibreMap"), {
+/* Dynamic import — Leaflet can't SSR */
+const LeafletExplorerMap = dynamic(() => import("@/components/map/LeafletExplorerMap"), {
   ssr: false,
   loading: () => (
     <div className="w-full h-full bg-gradient-to-br from-[#E8F0FE] to-[#D2E3FC] flex items-center justify-center">
@@ -188,7 +188,7 @@ export default function MapExplorerClient() {
     <div className="relative w-full h-[calc(100vh-64px)] overflow-hidden rounded-2xl">
       {/* Map fills the container */}
       <MapErrorBoundary>
-        <MapLibreMap
+        <LeafletExplorerMap
           markers={allPins}
           routeGeoJSON={routeInfo?.geojson ?? null}
           onMapClick={handleMapClick}
